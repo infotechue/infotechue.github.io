@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hourglass stopwatch</title>
+<meta name="claude:search" content="An hourglass with a stopwatch beside it. Click the glass or use Start, Pause, Stop and Reset to run both together. The sand duration can be chosen, and the glass flips when it empties.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#e8eef0;--ink:#14303a;--wood:#6b4226;--sand:#d99a1e;--glass:#ffffffaa;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10232b;--ink:#e6f0f2;--wood:#b07a4f;--sand:#f0b63c;--glass:#ffffff14;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10232b;--ink:#e6f0f2;--wood:#b07a4f;--sand:#f0b63c;--glass:#ffffff14;color-scheme:dark}
+*{box-sizing:inherit}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--ink);font-family:Georgia,serif}
+main{display:flex;flex-wrap:wrap;gap:4rem;align-items:center;justify-content:center;padding:1.5rem}
+#glass{background:none;border:0;padding:0;cursor:pointer;width:min(220px,60vw)}
+#glass svg{width:100%;display:block;transition:transform .6s}
+section{text-align:center;width:min(30rem,92vw)}
+#glass{flex:none}
+#time{font-family:"Courier New",Courier,monospace;font-weight:bold;font-size:clamp(2rem,9vw,4rem);white-space:nowrap;margin:0}
+.row{display:flex;gap:.5rem;justify-content:center;flex-wrap:wrap;margin:1rem 0}
+button.c,select{font:inherit;font-size:1rem;padding:.55rem 1.1rem;border:2px solid var(--ink);border-radius:6px;background:transparent;color:var(--ink);cursor:pointer}
+button.c:disabled{opacity:.35;cursor:default}
+select{background:var(--bg)}
+button:focus-visible,select:focus-visible{outline:3px solid var(--sand);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){#glass svg{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<button id="glass" aria-label="Start or pause the hourglass">
+<svg viewBox="0 0 200 320" aria-hidden="true">
+<defs>
+<clipPath id="top"><path d="M40 30H160C160 100 108 125 104 160H96C92 125 40 100 40 30Z"/></clipPath>
+<clipPath id="bot"><path d="M96 160H104C108 195 160 220 160 290H40C40 220 92 195 96 160Z"/></clipPath>
+</defs>
+<path d="M40 30H160C160 100 108 125 104 160C108 195 160 220 160 290H40C40 220 92 195 96 160C92 125 40 100 40 30Z" style="fill:var(--glass)"/>
+<rect id="sTop" x="30" width="140" clip-path="url(#top)" style="fill:var(--sand)"/>
+<rect id="sBot" x="30" width="140" clip-path="url(#bot)" style="fill:var(--sand)"/>
+<line id="stream" x1="100" x2="100" y1="158" y2="290" stroke-width="3" stroke-dasharray="6 3" style="stroke:var(--sand)" visibility="hidden"/>
+<path d="M40 30H160C160 100 108 125 104 160C108 195 160 220 160 290H40C40 220 92 195 96 160C92 125 40 100 40 30Z" fill="none" stroke-width="4" style="stroke:var(--ink)"/>
+<g style="fill:var(--wood)"><rect x="15" y="10" width="170" height="20" rx="6"/><rect x="15" y="290" width="170" height="20" rx="6"/><rect x="22" y="30" width="8" height="260"/><rect x="170" y="30" width="8" height="260"/></g>
+</svg>
+</button>
+<section>
+<p id="time" role="timer">00:00:00.00</p>
+<div class="row">
+<button class="c" id="start">Start</button>
+<button class="c" id="pause">Pause</button>
+<button class="c" id="stop">Stop</button>
+<button class="c" id="reset">Reset</button>
+</div>
+<label>Sand lasts
+<select id="dur"><option value="3600" selected>1 hour</option><option value="7200">2 hours</option><option value="10800">3 hours</option><option value="14400">4 hours</option><option value="18000">5 hours</option></select>
+</label>
+<p id="status" aria-live="polite">Click the hourglass to begin.</p>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const svg = document.querySelector('#glass svg');
+let state = 'ready', elapsed = 0, startedAt = 0, frame, flips = 0;
+
+const now = () => state === 'running' ? elapsed + performance.now() - startedAt : elapsed;
+const pad = n => String(n).padStart(2, '0');
+
+function draw() {
+  const ms = now(), length = $('dur').value * 1000;
+  const cs = Math.floor(ms / 10);
+  $('time').textContent = pad(Math.floor(cs / 360000)) + ':' + pad(Math.floor(cs / 6000) % 60) + ':' + pad(Math.floor(cs / 100) % 60) + '.' + pad(cs % 100);
+
+  const turns = Math.floor(ms / length);
+  const p = (ms % length) / length;
+  if (turns !== flips) {
+    flips = turns;
+    // Spin half a turn, ending upright with the top full again
+    if (turns && svg.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      svg.animate([{transform:'rotate(-180deg)'},{transform:'rotate(0deg)'}], 500);
+  }
+  const top = 110 * (1 - p), bottom = 110 * p;
+  $('sTop').setAttribute('y', 160 - top);
+  $('sTop').setAttribute('height', top);
+  $('sBot').setAttribute('y', 290 - bottom);
+  $('sBot').setAttribute('height', bottom);
+  $('stream').setAttribute('visibility', state === 'running' ? 'visible' : 'hidden');
+  $('stream').setAttribute('stroke-dashoffset', -ms / 20);
+}
+
+function tick() { draw(); frame = requestAnimationFrame(tick); }
+
+function set(next) {
+  if (next === 'running') {
+    if (state === 'stopped') elapsed = 0;   // Start after Stop is a new run
+    startedAt = performance.now();
+  } else {
+    elapsed = next === 'ready' ? 0 : now();
+  }
+  state = next;
+  cancelAnimationFrame(frame);
+  state === 'running' ? tick() : draw();
+  $('start').disabled = state === 'running';
+  $('start').textContent = state === 'paused' ? 'Resume' : 'Start';
+  $('pause').disabled = state !== 'running';
+  $('stop').disabled = state !== 'running' && state !== 'paused';
+  $('reset').disabled = state === 'ready';
+  $('status').textContent = {ready:'Click the hourglass to begin.', running:'Running. Click the glass to pause.', paused:'Paused.', stopped:'Stopped. Start begins a new run.'}[state];
+}
+
+$('glass').onclick = () => set(state === 'running' ? 'paused' : 'running');
+$('start').onclick = () => set('running');
+$('pause').onclick = () => set('paused');
+$('stop').onclick = () => set('stopped');
+$('reset').onclick = () => set('ready');
+$('dur').onchange = () => set('ready');
+set('ready');
+</script>
+</body>
+</html>
